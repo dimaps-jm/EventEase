@@ -1,0 +1,178 @@
+@page "/events/{Id:int}/register"
+@inject EventService EventService
+@inject RegistrationService Registrations
+@inject UserSessionService Session
+
+@if (item is null)
+{
+    <PageTitle>Event not found - EventEase</PageTitle>
+    <h1>Event not found</h1>
+    <p>We couldn't find the event you were trying to register for.</p>
+    <a class="btn btn-primary" href="events">Back to events</a>
+}
+else if (submitted)
+{
+    <PageTitle>Registration confirmed - EventEase</PageTitle>
+    <h1>You're registered!</h1>
+    <div class="alert alert-success" role="status">
+        Thanks, @model.FullName. We've reserved @model.Attendees
+        @(model.Attendees == 1 ? "place" : "places") for <strong>@item.Name</strong>
+        on @item.Date.ToString("d MMMM yyyy"). A confirmation will be sent to @model.Email.
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-primary" href="events">Browse more events</a>
+        <a class="btn btn-outline-secondary" href="session">My registrations</a>
+    </div>
+}
+else
+{
+    <PageTitle>Register for @item.Name - EventEase</PageTitle>
+
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="events">Events</a></li>
+            <li class="breadcrumb-item"><a href="events/@item.Id">@item.Name</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Register</li>
+        </ol>
+    </nav>
+
+    <h1>Register for @item.Name</h1>
+    <p class="text-muted">@item.Date.ToString("dddd, d MMMM yyyy, HH:mm") &middot; @item.Location</p>
+
+    @if (placesLeft == 0)
+    {
+        <div class="alert alert-warning" role="status">This event is fully booked.</div>
+        <a class="btn btn-primary" href="events">Browse other events</a>
+    }
+    else
+    {
+        <p>@placesLeft @(placesLeft == 1 ? "place" : "places") left.</p>
+
+        @if (errorMessage is not null)
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+
+        @* novalidate: let Blazor show all validation messages instead of the browser's own pop-ups. *@
+        <EditForm Model="model" OnValidSubmit="HandleValidSubmit" novalidate>
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="fullName" class="form-label">Full name</label>
+                <InputText id="fullName" class="form-control" autocomplete="name" @bind-Value="model.FullName" />
+                <ValidationMessage For="() => model.FullName" />
+            </div>
+
+            <div class="mb-3">
+                <label for="email" class="form-label">Email</label>
+                <InputText id="email" type="email" class="form-control" autocomplete="email" @bind-Value="model.Email" />
+                <ValidationMessage For="() => model.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label for="attendees" class="form-label">Number of attendees</label>
+                <InputNumber id="attendees" class="form-control" min="1" max="@Registration.MaxAttendees" @bind-Value="model.Attendees" />
+                <ValidationMessage For="() => model.Attendees" />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                    @(isSubmitting ? "Registering..." : "Complete registration")
+                </button>
+                <a class="btn btn-outline-secondary" href="events/@item.Id">Cancel</a>
+            </div>
+        </EditForm>
+    }
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    /// <summary>Optional number of places chosen on the event card (?attendees=3).</summary>
+    [SupplyParameterFromQuery(Name = "attendees")]
+    public string? RequestedAttendees { get; set; }
+
+    private EventItem? item;
+    private Registration model = new();
+    private int? loadedId;
+    private int placesLeft;
+    private bool submitted;
+    private bool isSubmitting;
+    private string? errorMessage;
+
+    protected override void OnParametersSet()
+    {
+        // Only reset the form when navigating to a different event,
+        // so a re-render never wipes what the user has typed.
+        if (loadedId == Id)
+        {
+            return;
+        }
+
+        loadedId = Id;
+        item = EventService.GetEvent(Id);
+        placesLeft = item is null ? 0 : Registrations.PlacesLeft(item);
+        submitted = false;
+        errorMessage = null;
+
+        // Pre-fill from the session so returning users don't retype their details.
+        model = new Registration
+        {
+            EventId = Id,
+            // Read as text so a malformed link (?attendees=abc) falls back to 1 instead of failing.
+            Attendees = int.TryParse(RequestedAttendees, out var requested)
+                ? Math.Clamp(requested, 1, Registration.MaxAttendees)
+                : 1,
+            FullName = Session.Current?.FullName ?? string.Empty,
+            Email = Session.Current?.Email ?? string.Empty
+        };
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (isSubmitting || item is null)
+        {
+            return;
+        }
+
+        isSubmitting = true;
+        errorMessage = null;
+
+        try
+        {
+            model.FullName = model.FullName.Trim();
+            model.Email = model.Email.Trim();
+
+            var result = await Registrations.RegisterAsync(model);
+            placesLeft = Registrations.PlacesLeft(item);
+
+            switch (result)
+            {
+                case RegistrationResult.Success:
+                    await Session.StartOrUpdateAsync(model.FullName, model.Email);
+                    submitted = true;
+                    break;
+                case RegistrationResult.AlreadyRegistered:
+                    errorMessage = $"{model.Email} is already registered for this event.";
+                    break;
+                case RegistrationResult.NotEnoughPlaces:
+                    errorMessage = placesLeft == 0
+                        ? "Sorry, this event has just become fully booked."
+                        : $"Only {placesLeft} {(placesLeft == 1 ? "place is" : "places are")} left. Please reduce the number of attendees.";
+                    break;
+                default:
+                    errorMessage = "This event is no longer available.";
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Something went wrong while saving your registration. Please try again.";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

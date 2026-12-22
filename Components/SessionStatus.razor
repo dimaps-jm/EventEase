@@ -1,0 +1,30 @@
+@* Shows the current user session in the top bar and updates when it changes. *@
+@implements IDisposable
+@inject UserSessionService Session
+@inject RegistrationService Registrations
+
+@if (Session.Current is { } session)
+{
+    <span class="session-name">@session.FullName</span>
+    <a href="session">My registrations (@Registrations.GetForEmail(session.Email).Count)</a>
+}
+else
+{
+    <span class="text-muted">No active session</span>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnChanged;
+        Registrations.Changed += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Registrations.Changed -= OnChanged;
+    }
+}

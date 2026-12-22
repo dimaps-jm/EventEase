@@ -1,0 +1,50 @@
+@* Reusable card showing an event's name, date, location and availability,
+   with a two-way bound "places" field that is carried into the registration form. *@
+@inject RegistrationService Registrations
+
+<div class="card h-100 shadow-sm">
+    <div class="card-body d-flex flex-column">
+        <span class="badge text-bg-secondary align-self-start mb-2">@Event.Category</span>
+        <h2 class="card-title h5">@Event.Name</h2>
+        <p class="card-text mb-1"><strong>Date:</strong> @Event.Date.ToString("dddd, d MMMM yyyy, HH:mm")</p>
+        <p class="card-text mb-1"><strong>Location:</strong> @Event.Location</p>
+        <p class="card-text text-muted">@(placesLeft > 0 ? $"{placesLeft} places left" : "Fully booked")</p>
+        <div class="mt-auto d-flex flex-wrap align-items-end gap-2">
+            <a class="btn btn-outline-primary" href="events/@Event.Id">Details</a>
+            @if (placesLeft > 0)
+            {
+                <div>
+                    <label class="form-label small mb-0" for="places-@Event.Id">Places</label>
+                    <input id="places-@Event.Id" type="number" class="form-control places-input"
+                           min="1" max="@MaxPlaces" @bind="Places" />
+                </div>
+                <a class="btn btn-primary" href="events/@Event.Id/register?attendees=@Places">
+                    Register @Places @(Places == 1 ? "place" : "places")
+                </a>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private int placesLeft;
+    private int places = 1;
+
+    [Parameter, EditorRequired]
+    public EventItem Event { get; set; } = default!;
+
+    private int MaxPlaces => Math.Max(1, Math.Min(Registration.MaxAttendees, placesLeft));
+
+    // Bound to the input: out-of-range values are pulled back into the allowed range.
+    private int Places
+    {
+        get => places;
+        set => places = Math.Clamp(value, 1, MaxPlaces);
+    }
+
+    protected override void OnParametersSet()
+    {
+        placesLeft = Registrations.PlacesLeft(Event);
+        places = Math.Clamp(places, 1, MaxPlaces);
+    }
+}

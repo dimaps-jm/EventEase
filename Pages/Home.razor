@@ -1,0 +1,25 @@
+﻿@page "/"
+@inject EventService EventService
+
+<PageTitle>EventEase</PageTitle>
+
+<h1>Welcome to EventEase</h1>
+<p class="lead">Corporate and social event management, made simple.</p>
+<a class="btn btn-primary mb-4" href="events">Browse all events</a>
+
+@if (nextEvent is not null)
+{
+    <h2 class="h4">Next up</h2>
+    <div class="row">
+        <div class="col-md-6 col-xl-4">
+            <EventCard Event="nextEvent" />
+        </div>
+    </div>
+}
+
+@code {
+    private EventItem? nextEvent;
+
+    protected override void OnInitialized() =>
+        nextEvent = EventService.GetEvents().FirstOrDefault(e => e.Date >= DateTime.Now);
+}

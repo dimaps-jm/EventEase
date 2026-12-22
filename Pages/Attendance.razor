@@ -1,0 +1,76 @@
+@page "/attendance"
+@inject EventService EventService
+@inject RegistrationService Registrations
+
+<PageTitle>Attendance - EventEase</PageTitle>
+
+<h1>Attendance tracker</h1>
+<p class="text-muted">See how many places are booked for each event and check in attendees as they arrive.</p>
+
+@foreach (var item in events)
+{
+    var registrations = Registrations.GetForEvent(item.Id);
+    var taken = Registrations.PlacesTaken(item.Id);
+    var attended = Registrations.PlacesAttended(item.Id);
+
+    <section class="card mb-4" @key="item.Id">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h2 class="h5 mb-0">@item.Name</h2>
+                <small class="text-muted">@item.Date.ToString("d MMMM yyyy, HH:mm") &middot; @item.Location</small>
+            </div>
+            <div class="d-flex gap-2">
+                <span class="badge text-bg-primary">@taken / @item.Capacity booked</span>
+                <span class="badge text-bg-success">@attended checked in</span>
+            </div>
+        </div>
+        <div class="card-body">
+            @if (registrations.Count == 0)
+            {
+                <p class="text-muted mb-0">No registrations yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Email</th>
+                                <th scope="col">Places</th>
+                                <th scope="col">Registered</th>
+                                <th scope="col">Checked in</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var registration in registrations)
+                            {
+                                <tr @key="registration.Id">
+                                    <td>@registration.FullName</td>
+                                    <td>@registration.Email</td>
+                                    <td>@registration.Attendees</td>
+                                    <td>@registration.RegisteredAt.ToString("d MMM yyyy, HH:mm")</td>
+                                    <td>
+                                        <input type="checkbox" class="form-check-input"
+                                               aria-label="Checked in: @registration.FullName"
+                                               checked="@registration.Attended"
+                                               @onchange="e => SetAttendedAsync(registration, e.Value is true)" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<EventItem> events = [];
+
+    protected override void OnInitialized() => events = EventService.GetEvents();
+
+    private Task SetAttendedAsync(Registration registration, bool attended) =>
+        Registrations.SetAttendedAsync(registration.Id, attended);
+}
